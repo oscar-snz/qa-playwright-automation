@@ -1,0 +1,122 @@
+================================================================================
+  QA Playwright Automation — Demoblaze.com E2E Purchase Flow
+  conclusiones.txt — Hallazgos y conclusiones del ejercicio
+================================================================================
+
+1. RESUMEN DE LA IMPLEMENTACIÓN
+--------------------------------
+Se implementó una suite de pruebas E2E para el flujo de compra completo en
+https://www.demoblaze.com/ utilizando Playwright con TypeScript. Se aplicó el
+patrón Page Object Model (POM) con herencia de clases para mantener el código
+mantenible y reutilizable.
+
+Tests incluidos:
+  ✔ Flujo completo de compra (happy path):
+      - Agregar 2 productos al carrito desde la página principal
+      - Verificar contenido del carrito (nombres y total)
+      - Completar y enviar el formulario de compra
+      - Validar mensaje de confirmación con datos del comprador
+  ✔ Verificación de carga de la página principal y productos visibles
+  ✔ Verificación de nombre y precio en página de producto individual
+  ✔ Verificación de accesibilidad de la página del carrito
+
+--------------------------------------------------------------------------------
+2. HALLAZGOS TÉCNICOS DE LA APLICACIÓN BAJO PRUEBA
+---------------------------------------------------
+
+2.1 Carga asíncrona de contenido
+  - La grilla de productos en la página principal se carga de forma dinámica
+    mediante una llamada a una API REST interna. Es necesario esperar a que el
+    contenedor `#tbodyid` esté poblado antes de interactuar.
+  - El carrito también carga sus ítems de forma asíncrona; se requiere un
+    `waitForTimeout` de al menos 1500–2000 ms para asegurar que los datos
+    estén presentes.
+
+2.2 Manejo de alertas nativas del navegador
+  - Al agregar un producto al carrito, la aplicación dispara un `alert()` nativo
+    del navegador con el texto "Product added". Playwright requiere registrar
+    el listener del evento `dialog` ANTES del clic para evitar condiciones de
+    carrera. Esto se implementó en `BasePage.handleAlert()`.
+
+2.3 Modal de confirmación (SweetAlert)
+  - El mensaje de confirmación de compra utiliza la librería SweetAlert. Los
+    selectores son `.sweet-alert h2` para el título y `.sweet-alert p.lead`
+    para el cuerpo. El modal incluye los datos del comprador (nombre, monto,
+    número de tarjeta y fecha) lo que permite validaciones específicas.
+
+2.4 Persistencia del carrito (localStorage/sessionStorage)
+  - El carrito persiste entre navegaciones usando el almacenamiento del
+    navegador. Esto implica que si no se limpian los datos entre tests,
+    los ítems de pruebas anteriores pueden acumularse. Se recomienda limpiar
+    el storage en un `afterEach` para entornos de CI o tests paralelos.
+    En esta implementación, cada test corre con un contexto de navegador fresco
+    gracias a la configuración de Playwright.
+
+2.5 Sin autenticación requerida
+  - El flujo de compra completo no requiere que el usuario esté autenticado,
+    lo que simplifica la configuración inicial de la suite.
+
+--------------------------------------------------------------------------------
+3. BUENAS PRÁCTICAS APLICADAS
+------------------------------
+
+3.1 Page Object Model (POM)
+  - Cada página/componente de la UI tiene su propia clase POM, separando la
+    lógica de interacción de la lógica de verificación en los tests.
+
+3.2 Herencia y clase base (OOP)
+  - `BasePage` es una clase abstracta que provee métodos reutilizables:
+    `click`, `fill`, `getText`, `isVisible`, `waitFor`, `handleAlert`,
+    `assertTextContains`, `assertVisible`, `assertUrl`.
+  - Las clases hijas (`HomePage`, `ProductPage`, `CartPage`, `CheckoutModal`)
+    heredan de `BasePage` y sólo definen lógica específica de su página.
+
+3.3 Datos de prueba centralizados
+  - `utils/testData.ts` centraliza todos los datos de prueba, evitando
+    valores dispersos (magic strings) en los specs.
+
+3.4 test.step() para trazabilidad
+  - El test principal está estructurado con `test.step()` para que el reporte
+    HTML muestre el progreso de cada etapa del flujo.
+
+3.5 Configuración multi-navegador
+  - `playwright.config.ts` incluye proyectos para Chromium y Firefox para
+    asegurar compatibilidad cross-browser.
+
+--------------------------------------------------------------------------------
+4. DEFECTOS / LIMITACIONES OBSERVADAS
+---------------------------------------
+
+4.1 No hay validación de stock
+  - La aplicación permite "agregar al carrito" sin verificar si el producto
+    tiene stock disponible.
+
+4.2 Formulario de compra sin validaciones robustas
+  - El formulario acepta nombres de tarjeta de crédito de cualquier longitud
+    y formato, sin validación de tipo Luhn.
+  - El campo "Year" acepta años en el pasado sin advertencia.
+
+4.3 El carrito acumula ítems entre sesiones
+  - Si el mismo usuario (o contexto de navegador reutilizado) agrega productos
+    en tests consecutivos, el carrito mostraría más de 2 ítems. Esto es
+    gestionado por Playwright al usar contextos aislados por defecto.
+
+4.4 Lentitud de la API
+  - La API del carrito puede tardar 1–3 segundos en responder, lo que hace
+    necesarios `waitForTimeout` explícitos en algunos pasos del flujo.
+
+--------------------------------------------------------------------------------
+5. CONCLUSIONES GENERALES
+--------------------------
+La implementación demuestra que Playwright con TypeScript y el patrón POM es
+una solución robusta y mantenible para la automatización de pruebas E2E. La
+separación de responsabilidades entre la clase base, las páginas y los datos
+de prueba facilita la extensión de la suite con nuevos escenarios (e.g., flujo
+con login, categorías de productos, eliminación de ítems del carrito).
+
+La aplicación demoblaze.com funciona correctamente para el flujo de compra
+básico; los principales puntos de atención son la carga asíncrona de contenido
+y el manejo de alertas nativas, ambos resueltos satisfactoriamente en esta
+implementación.
+
+================================================================================

@@ -1,0 +1,180 @@
+# Project Context for MCP Agent Automation
+# ==========================================
+# This file provides structured context about the project so an AI agent
+# can understand the codebase and extend it without manual exploration.
+
+project:
+  name: qa-playwright-automation
+  description: E2E automated tests for the Demoblaze.com purchase flow
+  url: https://www.demoblaze.com
+  framework: Playwright
+  language: TypeScript
+  pattern: Page Object Model (POM) with OOP inheritance
+
+structure:
+  pages:
+    - file: pages/BasePage.ts
+      role: Abstract base class. All page objects extend this.
+      exports: BasePage
+      methods:
+        - navigate(path)           # goto a relative URL
+        - click(locator)           # wait-for-visible then click
+        - fill(locator, value)     # clear + fill an input
+        - getText(locator)         # trimmed innerText
+        - isVisible(locator)       # boolean visibility check
+        - waitFor(locator, state)  # wait for 'visible'|'hidden'|'attached'|'detached'
+        - waitForUrl(pattern)      # wraps page.waitForURL
+        - waitForNetworkIdle()     # wraps page.waitForLoadState('networkidle') — avoid on sites with persistent connections
+        - waitForFirstVisible(locator)  # waits for locator.first() to be visible
+        - handleAlert(accept)      # register dialog handler BEFORE the triggering click
+        - assertTextContains(locator, expected)
+        - assertVisible(locator)
+        - assertUrl(pattern)
+
+    - file: pages/HomePage.ts
+      role: Home page — product grid and category navigation
+      extends: BasePage
+      exports: HomePage
+      key_selectors:
+        cartLink:         "#cartur"
+        phonesCategory:   "a >> text=Phones"
+        laptopsCategory:  "a >> text=Laptops"
+        productGrid:      "#tbodyid"
+      methods:
+        - goto()
+        - openProductByName(name)     # clicks product card, waits for prod.html
+        - getVisibleProductNames()    # returns string[]
+        - selectPhonesCategory()
+        - selectLaptopsCategory()
+        - goToCart()                  # clicks navbar Cart, waits for cart.html
+
+    - file: pages/ProductPage.ts
+      role: Single product detail page
+      extends: BasePage
+      exports: ProductPage
+      key_selectors:
+        productName:     ".name"
+        productPrice:    ".price-container"
+        addToCartButton: "a.btn-success"
+      methods:
+        - getProductName()   # returns string
+        - getProductPrice()  # returns string (e.g. "$360 *includes tax")
+        - addToCart()        # registers alert handler BEFORE click, returns alert text
+
+    - file: pages/CartPage.ts
+      role: Shopping cart page (/cart.html)
+      extends: BasePage
+      exports: CartPage
+      key_selectors:
+        cartTableBody:    "#tbodyid"
+        cartRows:         "#tbodyid tr"
+        totalPrice:       "#totalp"
+        placeOrderButton: "button >> text=Place Order"
+      methods:
+        - goto()                    # navigate + waitForCartToLoad
+        - waitForCartToLoad()       # waits for tbody attached + first row attached (5s soft)
+        - getCartItemCount()        # returns number
+        - getCartProductNames()     # returns string[]
+        - getTotalPrice()           # returns string
+        - deleteProduct(name)       # clicks Delete on matching row, waits for detach
+        - openPlaceOrderModal()     # clicks Place Order, waits for #orderModal visible
+
+    - file: pages/CheckoutModal.ts
+      role: Place Order modal + SweetAlert confirmation
+      extends: BasePage
+      exports: CheckoutModal
+      key_selectors:
+        modal:                "#orderModal"
+        nameInput:            "#name"
+        countryInput:         "#country"
+        cityInput:            "#city"
+        creditCardInput:      "#card"
+        monthInput:           "#month"
+        yearInput:            "#year"
+        purchaseButton:       "#orderModal button >> text=Purchase"
+        confirmationModal:    ".sweet-alert"
+        confirmationTitle:    ".sweet-alert h2"
+        confirmationBody:     ".sweet-alert p.lead"
+        confirmationOkButton: ".sweet-alert button.confirm"
+      methods:
+        - fillForm(data: CheckoutFormData)  # fills all 6 fields
+        - submitPurchase()                  # clicks Purchase, waits for .sweet-alert visible
+        - getConfirmationTitle()            # returns string
+        - getConfirmationDetails()          # returns string (amount, card, name, date)
+        - dismissConfirmation()             # clicks OK, waits for modal hidden
+
+  utils:
+    - file: utils/testData.ts
+      exports:
+        - CheckoutFormData (interface)
+        - ProductData (interface)
+        - PRODUCTS: [ProductData, ProductData]   # Samsung galaxy s6, Nokia lumia 1520
+        - CHECKOUT_DATA: CheckoutFormData
+        - EXPECTED_ALERT_TEXT: "Product added"
+        - EXPECTED_CONFIRMATION_TITLE: "Thank you for your purchase!"
+
+  tests:
+    - file: tests/purchase.spec.ts
+      suite: "Demoblaze — Purchase Flow"
+      tests:
+        - "should add two products, view cart, complete checkout and confirm purchase"
+        - "home page loads and displays products"
+        - "product page shows correct name and price"
+        - "cart page is accessible and shows Place Order button"
+
+  api_clients:
+    - file: api/clients/BaseApiClient.ts
+      role: Abstract base class for all API client classes (mirrors BasePage for UI layer)
+      exports: BaseApiClient, ApiResult
+      methods:
+        - post(endpoint, payload)   # returns ApiResult<T>
+        - get(endpoint, params?)    # returns ApiResult<T>
+        - put(endpoint, payload)    # returns ApiResult<T>
+        - delete(endpoint)          # returns ApiResult<T>
+      notes:
+        - Handles both JSON and plain-string response bodies gracefully
+        - ApiResult shape: { status, body, text, ok }
+
+    - file: api/clients/AuthApiClient.ts
+      role: Demoblaze /signup and /login endpoints
+      extends: BaseApiClient
+      exports: AuthApiClient, SignupPayload, LoginPayload, AuthResponseBody, ErrorBody
+      baseUrl: https://api.demoblaze.com
+      methods:
+        - signup(payload)        # POST /signup
+        - login(payload)         # POST /login
+        - isError(body) [static] # type-guard: body is ErrorBody
+        - extractToken(body) [static] # extracts base64 token from login success
+
+  api_tests:
+    - file: api/tests/auth.api.spec.ts
+      suite: "Demoblaze API — Authentication"
+      tests:
+        - "should register a new user and return an empty success body"
+        - "should return an error when registering an already existing user"
+        - "should return an Auth_token for valid credentials"
+        - "should return an error for incorrect password"
+
+api_response_shapes:
+  signup_success:   '""'                                      # plain empty string, HTTP 200
+  signup_duplicate: '{"errorMessage":"This user already exist."}' # HTTP 200
+  login_success:    '"Auth_token: <base64>"'                  # plain string, HTTP 200
+  login_wrong_pass: '{"errorMessage":"Wrong password."}'      # HTTP 200
+  login_no_user:    '{"errorMessage":"User does not exist."}' # HTTP 200
+
+site_notes:
+  - Product grid is loaded asynchronously via REST API; wait for first card to be visible
+  - addToCart triggers a native browser alert("Product added"); register dialog handler BEFORE clicking
+  - Cart tbody exists in DOM but is hidden when empty; use state:'attached' not 'visible'
+  - Confirmation modal is SweetAlert (not a native dialog); use CSS selector .sweet-alert
+  - video.js on the site keeps a persistent connection — waitForLoadState('networkidle') never resolves on Chromium; use DOM-based waits instead
+  - No login required for the purchase flow
+  - After purchase confirmation is dismissed, the page stays on cart.html (no redirect)
+
+conventions:
+  - All page objects extend BasePage
+  - Locators are declared as readonly class properties in the constructor
+  - Hard waits (waitForTimeout) are forbidden; use DOM or URL-based waits
+  - Test data lives exclusively in utils/testData.ts
+  - Tests use test.step() for named sub-steps visible in the HTML report
+  - Config: playwright.config.ts — baseURL, 2 projects (chromium, firefox), workers=1

@@ -1,0 +1,19 @@
+{
+  "name": "qa-playwright-automation",
+  "version": "1.0.0",
+  "description": "E2E and API automated tests for demoblaze.com using Playwright + TypeScript",
+  "scripts": {
+    "test": "npx playwright test",
+    "test:e2e": "npx playwright test --project=chromium --project=firefox",
+    "test:e2e:headed": "npx playwright test --project=chromium --headed",
+    "test:api": "npx playwright test --project=api",
+    "test:debug": "npx playwright test --debug",
+    "test:report": "npx playwright show-report",
+    "test:ui": "npx playwright test --ui"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.41.0",
+    "@types/node": "^20.0.0",
+    "typescript": "^5.0.0"
+  }
+}

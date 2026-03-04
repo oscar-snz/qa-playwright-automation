@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Playwright reports and artifacts
+playwright-report/
+test-results/
+
+# Playwright MCP tool logs
+.playwright-mcp/
+
+# TypeScript build output
+dist/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
